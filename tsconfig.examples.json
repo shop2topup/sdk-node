@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ES2022",
+    "moduleResolution": "Bundler",
+    "noEmit": true,
+    "declaration": false,
+    "rootDir": ".",
+    "paths": {
+      "@shop2topup/sdk": ["./src/index.ts"]
+    }
+  },
+  "include": ["examples/**/*.ts"]
+}

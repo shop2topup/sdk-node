@@ -1,0 +1,42 @@
+# Publishes @shop2topup/sdk to npm when a version tag (v1.2.3) is pushed.
+# No npm token is stored: npm trusted publishing (OIDC) checks that this exact
+# workflow file in this exact repository is the one publishing. Set it up once on
+# npmjs.com (package -> Settings -> Trusted publisher; see PUBLISHING.md).
+name: Publish to npm
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+  id-token: write # lets npm verify this workflow (trusted publishing); also adds provenance
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: npm 11.5.1 or newer (needed for trusted publishing)
+        run: npm install -g npm@latest
+      - name: The tag must match package.json
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - name: Skip if this version is already on npm (the first version is published by hand)
+        id: published
+        # `npm view` can answer an unknown version with no output and success, so
+        # compare what it prints with the version instead of trusting the exit code.
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          if [ "$(npm view "@shop2topup/sdk@${version}" version 2> /dev/null)" = "${version}" ]; then
+            echo "already=true" >> "$GITHUB_OUTPUT"
+            echo "${GITHUB_REF_NAME} is already on npm: nothing to publish."
+          fi
+      - if: steps.published.outputs.already != 'true'
+        run: npm publish --access public

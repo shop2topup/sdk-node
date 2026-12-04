@@ -1,0 +1,26 @@
+# @shop2topup/sdk
+
+> Official Node.js / TypeScript SDK for the Shop2Topup Reseller API: buy game top-ups and gift cards for your customers. Server-side only, Node 18+, zero dependencies, ESM + CJS + types. Money is always a six-decimal string ("0.950000"), never a float. Without SHOP2TOPUP_BASE_URL the SDK talks to production (real money).
+
+The five main calls:
+
+1. `s2t.catalog.find(text)` / `catalog.games()` → `catalog.categories({ gameId })` → `catalog.packs({ categoryId })`: pick a pack.
+2. `s2t.catalog.fields(categoryId)`: the inputs to ask the buyer (player_id, zone_id, server...); `[]` for gift cards.
+3. `s2t.players.check({ packId, playerId })`: top-ups only, show `playerName` before payment. Gift cards skip it and send `fields: {}`.
+4. `s2t.orders.buy({ orderId, packId, quantity, expectedPrice, fields })`: `orderId` from `newOrderId()`, saved first; `expectedPrice` = the exact `catalog.price(packId).price` string you showed. Safe to call again with the same `orderId`; a new `orderId` only when `err.orderMayExist` is false. `orderMayExist` speaks only for the call that raised it: after a crash or a restart, read the saved id first (`orders.get(savedId)`); found = your order, `ORDER_NOT_FOUND` = call `buy` again with the same id. Never a new id for that purchase because a resumed call was refused.
+5. `s2t.orders.wait(orderId, { timeout: 120 })` (first check after 2 s, then every 20 s), then webhooks (`verifyWebhook(rawBody, header, { secret })`) and a scheduled `orders.getMany` for orders still pending: end state `completed`, `refunded` or `partial`. On `partial`, collect codes from `order.codes` and every unit's `codes`.
+
+Webhooks: answer the unsigned setup check (header `X-Shop2Topup-Event: webhook.test`, no `X-Shop2Topup-Signature`) with 2xx and nothing else; verify every other message. Top-ups send one message per unit, gift cards one when the order settles. A delivery without a 2xx in 10 s is tried 3 times in all (30 s, then 1 min) and dropped after 1 h: save the status first (safe to run twice), then answer 2xx.
+
+Errors are `Shop2TopupError`: branch on `err.action` (FIX_INPUT, TOP_UP, CHOOSE_OTHER, RETRY_SOON, RETRY_LATER, CHECK_ORDER, CONTACT_SUPPORT, NONE; SIGN_IN is not sent by the API today, a bad key is INVALID_API_KEY with FIX_INPUT); `err.orderMayExist` says whether the failed call may have created an order.
+
+## Docs
+
+- [GUIDE.md](GUIDE.md): integration guide (flow, money, orders, waiting, errors, limits, webhook body and headers), shipped in this package
+- [FAQ.md](FAQ.md): short answers, shipped in this package
+- [AGENTS.md](AGENTS.md): rules for AI tools, every method signature, copy-paste recipes (Express, node:http, Next.js, checkout, scheduled job, status mapping)
+- [README.md](README.md): install, quick start, waiting, errors, webhooks, options
+- [examples/](examples/): quickstart.mjs, express-webhook.mjs, node-http-webhook.mjs, nextjs-route.ts
+- [Node.js SDK docs](https://shop2topup.com/en/reseller-api/docs/sdk-node) and [Build with AI](https://shop2topup.com/en/reseller-api/docs/build-with-ai) on shop2topup.com
+- [Everything in one file](https://shop2topup.com/llms-full.txt): guide, FAQ and the four SDK readmes
+- [API reference](https://shop2topup.com/en/reseller-api/docs)

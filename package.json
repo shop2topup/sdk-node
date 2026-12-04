@@ -1,0 +1,67 @@
+{
+  "name": "@shop2topup/sdk",
+  "version": "1.0.0",
+  "description": "Official Node.js / TypeScript SDK for the Shop2Topup Reseller API: game top-ups and gift cards, with safe retries, a price guard and webhook verification.",
+  "license": "MIT",
+  "author": "Shop2Topup <support@shop2topup.com>",
+  "homepage": "https://shop2topup.com/en/reseller-api/docs/sdk-node",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shop2topup/sdk-node.git"
+  },
+  "bugs": {
+    "url": "https://github.com/shop2topup/sdk-node/issues"
+  },
+  "keywords": [
+    "shop2topup",
+    "topup",
+    "top-up",
+    "gift-card",
+    "reseller",
+    "games",
+    "sdk"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "sideEffects": false,
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.js",
+  "types": "./dist/cjs/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/esm/index.d.ts",
+        "default": "./dist/esm/index.js"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "examples",
+    "README.md",
+    "GUIDE.md",
+    "FAQ.md",
+    "AGENTS.md",
+    "llms.txt",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "node scripts/clean.mjs && tsc -p tsconfig.esm.json && tsc -p tsconfig.cjs.json && node scripts/postbuild.mjs",
+    "lint": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.examples.json --noEmit",
+    "gen:errors": "node scripts/gen-error-codes.mjs",
+    "test": "npm run build && node --test test/unit/*.test.mjs",
+    "test:unit": "node --test test/unit/*.test.mjs",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "20.19.43",
+    "typescript": "5.9.3"
+  }
+}
