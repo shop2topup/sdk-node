@@ -1,6 +1,6 @@
 {
   "name": "@shop2topup/sdk",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Official Node.js / TypeScript SDK for the Shop2Topup Reseller API: game top-ups and gift cards, with safe retries, a price guard and webhook verification.",
   "license": "MIT",
   "author": "Shop2Topup <support@shop2topup.com>",

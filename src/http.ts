@@ -50,6 +50,8 @@ export interface RequestSpec {
   body?: string;
   /** false inside `wait` / `waitMany` / `listAll`: a 429 is handed back to the poll loop at once. */
   retry429?: boolean;
+  /** Extra attempts for this request only. Default: the client's `maxRetries`. */
+  maxRetries?: number;
   /** Set by `request`: `uncertain` becomes true once any attempt had an uncertain outcome (§10.17). */
   trace?: { uncertain: boolean };
 }
@@ -161,6 +163,7 @@ export class Http {
   /** Sends the request with the §5 retry rules. Resolves with the parsed JSON object of a 2xx answer. */
   async request(spec: RequestSpec): Promise<Record<string, unknown>> {
     const url = this.url(spec.path, spec.query);
+    const maxRetries = spec.maxRetries ?? this.maxRetries;
     let retries = 0;
     for (;;) {
       try {
@@ -169,7 +172,7 @@ export class Http {
         if (!(e instanceof Shop2TopupError)) throw e;
         if (spec.trace && isUncertainOutcome(e)) spec.trace.uncertain = true;
         const delay = this.retryDelayMs(e, retries + 1, spec.retry429 !== false);
-        if (delay === null || retries >= this.maxRetries) throw e;
+        if (delay === null || retries >= maxRetries) throw e;
         retries += 1;
         await this.sleep(delay);
       }

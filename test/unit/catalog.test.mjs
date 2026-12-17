@@ -27,10 +27,13 @@ test('account.get: a `data` envelope instead of `account` → UNEXPECTED_RESPONS
 test('catalog.games / categories: query params and mapping', async () => {
   const fetch = fakeFetch(
     json(200, { success: true, data: [{ id: 1, name: 'Mobile Games', description: 'd', image_url: 'https://img/1.webp' }] }),
-    json(200, { success: true, data: [{ id: 12, name: 'Free Fire', description: null, big_category_id: 1, big_category_name: 'Mobile Games' }] }),
+    json(200, { success: true, data: [
+      { id: 12, name: 'Free Fire', description: null, big_category_id: 1, big_category_name: 'Mobile Games', region_note: 'Players from Thailand only.' },
+      { id: 13, name: 'Free Fire SG', description: null, big_category_id: 1, big_category_name: 'Mobile Games' },
+    ] }),
     json(200, { success: true, data: [] }),
   );
-  const { client } = makeClient(fetch);
+  const { client } = makeClient(fetch, undefined, { catalogCache: 0 });
   const games = await client.catalog.games({ locale: 'fr', withImages: true });
   assert.deepEqual(
     { id: games[0].id, name: games[0].name, description: games[0].description, imageUrl: games[0].imageUrl },
@@ -40,6 +43,8 @@ test('catalog.games / categories: query params and mapping', async () => {
   assert.equal(cats[0].gameId, 1);
   assert.equal(cats[0].gameName, 'Mobile Games');
   assert.equal(cats[0].imageUrl, null);
+  assert.equal(cats[0].regionNote, 'Players from Thailand only.');
+  assert.equal(cats[1].regionNote, null, 'no region_note on the wire: null');
   await client.catalog.games();
   assert.equal(fetch.calls[0].url, `${BASE}/catalog/big-categories?locale=fr&for_ui=true`);
   assert.equal(fetch.calls[1].url, `${BASE}/catalog/categories?bigCategoryId=1`);
@@ -57,7 +62,7 @@ test('catalog.packs: list price number → six-decimal string; type/inStock/ids 
       ],
     }),
   );
-  const { client } = makeClient(fetch);
+  const { client } = makeClient(fetch, undefined, { catalogCache: 0 });
   const packs = await client.catalog.packs({ categoryId: 12 });
   assert.equal(fetch.calls[0].url, `${BASE}/catalog/subcategories?categoryId=12`);
   assert.equal(packs[0].id, 999);
@@ -170,7 +175,7 @@ test('catalog.find: case- and accent-insensitive on pack, category and game name
     throw new Error('unexpected ' + req.path);
   };
   const fetch = fakeFetch(route, route, route, route, route, route, route, route, route);
-  const { client } = makeClient(fetch);
+  const { client } = makeClient(fetch, undefined, { catalogCache: 0 });
   assert.deepEqual((await client.catalog.find('sdk BENCH')).map((p) => p.id), [1, 2]);
   assert.deepEqual((await client.catalog.find('pokemon')).map((p) => p.id), [3, 4]);
   assert.deepEqual((await client.catalog.find('cafe creme', { type: 'voucher' })).map((p) => p.id), [4]);

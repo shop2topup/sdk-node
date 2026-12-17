@@ -65,7 +65,7 @@ test('headers: Authorization, Accept, User-Agent on every request; Content-Type 
   assert.equal(get.url, `${BASE}/account`);
   assert.equal(get.headers.Authorization, `Bearer ${KEY}`);
   assert.equal(get.headers.Accept, 'application/json');
-  assert.match(get.headers['User-Agent'], /^shop2topup-node\/1\.0\.0 \(node\/\d+\.\d+\.\d+\) my-shop\/2\.1$/);
+  assert.match(get.headers['User-Agent'], /^shop2topup-node\/1\.1\.0 \(node\/\d+\.\d+\.\d+\) my-shop\/2\.1$/);
   assert.equal(get.headers['Content-Type'], undefined);
   assert.equal(get.redirect, 'manual');
   assert.equal(post.method, 'POST');
@@ -129,7 +129,7 @@ test('the key never leaks into error text, even when the server or a proxy echoe
 test('VERSION equals package.json version; newOrderId and Shop2Topup.newOrderId make UUID v4', () => {
   const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
   assert.equal(VERSION, pkg.version);
-  assert.equal(pkg.version, '1.0.0');
+  assert.equal(pkg.version, '1.1.0');
   const a = newOrderId();
   const b = Shop2Topup.newOrderId();
   assert.match(a, UUID_V4);

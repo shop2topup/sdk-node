@@ -25,7 +25,7 @@ Instructions for AI coding tools that write code with this SDK. Follow every rul
 import { Shop2Topup, Shop2TopupError, ErrorCode, verifyWebhook, newOrderId } from '@shop2topup/sdk';
 
 new Shop2Topup(options?: {
-  apiKey?: string; baseUrl?: string; timeout?: number; maxRetries?: number; maxRetryWait?: number;
+  apiKey?: string; baseUrl?: string; timeout?: number; maxRetries?: number; maxRetryWait?: number; catalogCache?: number;
   webhookSecret?: string; userAgent?: string; fetch?: FetchLike; clock?: () => number; sleep?: (ms: number) => Promise<void>;
 })
 Shop2Topup.newOrderId(): string                     // same as newOrderId(): crypto.randomUUID()
@@ -33,11 +33,12 @@ Shop2Topup.newOrderId(): string                     // same as newOrderId(): cry
 s2t.account.get(): Promise<Account>                 // { email, balance: Money }
 
 s2t.catalog.games({ locale?, withImages? }?): Promise<Game[]>
-s2t.catalog.categories({ gameId?, locale?, withImages? }?): Promise<Category[]>   // locale has no effect here today
+s2t.catalog.categories({ gameId?, locale?, withImages? }?): Promise<Category[]>   // .regionNote = who can order (match the player before picking); locale has no effect here today
 s2t.catalog.packs({ categoryId?, locale?, withImages? }?): Promise<Pack[]>        // withImages and locale have no effect today: imageUrl null, descriptions not translated
 s2t.catalog.price(packId: number): Promise<PackPrice>          // .price is the exact Money to show + send as expectedPrice
 s2t.catalog.fields(categoryId: number): Promise<Field[]>       // [] when the category needs no input (gift cards)
 s2t.catalog.find(text: string, { type?: 'topup' | 'voucher' }?): Promise<Pack[]>
+// games, categories, packs, find: lists kept 5 min (catalogCache, seconds), so call them freely with ONE client per process; price is always live
 
 s2t.players.check({ packId, playerId, fields? }): Promise<PlayerCheck>   // top-ups: { needed, playerId, playerName, region, zoneId }
 

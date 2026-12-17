@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.0 — 2026-12-17
+
+- `catalog.games / categories / packs / find` load each whole list once, keep it 5 minutes (new option `catalogCache`, seconds; 0 = off) and filter it on your side, because the API now allows 2 calls a minute per list. Calls that start together share one load; when a reload fails the old list is used for up to one hour. `pack.price` and `pack.inStock` in a list can be up to 5 minutes old; `catalog.price`, `catalog.fields`, `players` and `orders` are unchanged and always live. `raw` of a category or game may carry `image_url` without `withImages`.
+- `Category.regionNote`: who can order from the category (countries, account or game edition, sign-in needs), in plain English, from the API's new `region_note`; `null` when none is written. Match your buyer to it before picking one of a game's categories.
+
 ## 1.0.0 — 2026-12-02
 
 First release. Covers the 11 endpoints of the Shop2Topup Reseller API v1 (prepaid codes are not in this version).

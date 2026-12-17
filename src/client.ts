@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { CatalogCache } from './catalog-cache.js';
 import { ErrorCode } from './error-codes.js';
 import { Shop2TopupError, sdkError } from './errors.js';
 import { Http, isUncertainOutcome, type FetchLike, type QueryValue } from './http.js';
@@ -52,6 +53,11 @@ export interface Shop2TopupOptions {
   maxRetries?: number;
   /** Longest server `retry_after` (seconds) the SDK sleeps through on its own; longer → it throws. Default 30. */
   maxRetryWait?: number;
+  /**
+   * How long `catalog.games / categories / packs / find` reuse a loaded list, seconds. Default 300 (5 min).
+   * 0 = ask the API on every call (it allows 2 calls a minute per list). `catalog.price` is always live.
+   */
+  catalogCache?: number;
   /** Only for `webhooks.verify`. */
   webhookSecret?: string;
   /** Appended to the SDK's own User-Agent. */
@@ -200,6 +206,8 @@ function forUi(withImages: boolean | undefined): QueryValue {
 interface Core {
   http: Http;
   webhookSecret: string | undefined;
+  /** undefined when `catalogCache` is 0. */
+  catalogCache: CatalogCache | undefined;
 }
 
 /** `account.get()`. */
@@ -232,19 +240,49 @@ function dataArray(http: Http, body: Record<string, unknown>): Raw[] {
   return data.filter(isRecord);
 }
 
-/** Games → categories → packs, prices, per-game fields. */
+/** `raw` of a kept list is shared: the caller gets its own copy to change. */
+function ownCopy<T extends { raw: Raw }>(item: T): T {
+  return { ...item, raw: structuredClone(item.raw) };
+}
+
+/**
+ * Games → categories → packs, prices, per-game fields.
+ *
+ * The API allows 2 calls a minute for each of the three lists. So `games`, `categories`, `packs` and `find`
+ * load a whole list once, keep it for `catalogCache` seconds (default 5 minutes) and filter it here.
+ * `price` and `fields` are always live.
+ */
 export class CatalogResource {
   readonly #core: Core;
   constructor(core: Core) {
     this.#core = core;
   }
 
+  /** The kept whole list, or undefined when this call must go to the API as it is. */
+  async #whole(path: string, query: Record<string, QueryValue> = {}, filterId?: number): Promise<Record<string, unknown> | undefined> {
+    const { http, catalogCache } = this.#core;
+    if (!catalogCache) return undefined;
+    // An id the server refuses is sent to it, so its error stays the same.
+    if (filterId !== undefined && filterId !== null && !(Number.isInteger(Number(filterId)) && Number(filterId) > 0 && Number(filterId) <= 999_999_999)) return undefined;
+    return catalogCache.get(http.url(path, query), async (once) => {
+      const body = await http.request({ method: 'GET', path, query, ...(once ? { maxRetries: 0 } : {}) });
+      dataArray(http, body); // a wrong shape is never kept
+      return body;
+    });
+  }
+
   /** Every game (API: big category). */
   async games(options: CatalogListOptions = {}): Promise<Game[]> {
     const http = this.#core.http;
+    const path = '/catalog/big-categories';
+    const whole = await this.#whole(path, { locale: options.locale, for_ui: 'true' });
+    if (whole) {
+      const games = dataArray(http, whole).map((raw) => ownCopy(toGame(raw)));
+      return options.withImages ? games : games.map((g) => ({ ...g, imageUrl: null }));
+    }
     const body = await http.request({
       method: 'GET',
-      path: '/catalog/big-categories',
+      path,
       query: { locale: options.locale, for_ui: forUi(options.withImages) },
     });
     return dataArray(http, body).map(toGame);
@@ -253,6 +291,11 @@ export class CatalogResource {
   /** Categories, optionally of one game. */
   async categories(options: CategoriesOptions = {}): Promise<Category[]> {
     const http = this.#core.http;
+    const whole = await this.#wholeCategories(options.gameId);
+    if (whole) {
+      const wanted = options.gameId === undefined || options.gameId === null ? whole : whole.filter((c) => c.gameId === Number(options.gameId));
+      return wanted.map((c) => ({ ...ownCopy(c), imageUrl: options.withImages ? c.imageUrl : null }));
+    }
     const body = await http.request({
       method: 'GET',
       path: '/catalog/categories',
@@ -261,12 +304,29 @@ export class CatalogResource {
     return dataArray(http, body).map(toCategory);
   }
 
+  async #wholeCategories(gameId?: number): Promise<Category[] | undefined> {
+    const body = await this.#whole('/catalog/categories', { for_ui: 'true' }, gameId);
+    return body && dataArray(this.#core.http, body).map(toCategory);
+  }
+
+  async #wholePacks(categoryId?: number): Promise<Pack[] | undefined> {
+    const body = await this.#whole('/catalog/subcategories', {}, categoryId);
+    if (!body) return undefined;
+    const locked = body['prices_locked'] === true;
+    return dataArray(this.#core.http, body).map((raw) => toPack(raw, locked));
+  }
+
   /**
    * Packs, optionally of one category. `price` is the list price formatted to six decimals
    * (null when `pricesLocked`); `catalog.price(packId)` is the exact one to show and to pass as `expectedPrice`.
    */
   async packs(options: PacksOptions = {}): Promise<Pack[]> {
     const http = this.#core.http;
+    const whole = await this.#wholePacks(options.categoryId);
+    if (whole) {
+      const wanted = options.categoryId === undefined || options.categoryId === null ? whole : whole.filter((p) => p.categoryId === Number(options.categoryId));
+      return wanted.map(ownCopy);
+    }
     const body = await http.request({
       method: 'GET',
       path: '/catalog/subcategories',
@@ -305,22 +365,27 @@ export class CatalogResource {
 
   /**
    * Packs whose own name, category name or game name contains `text`
-   * (case- and accent-insensitive). Three catalog calls; filtered on your side.
+   * (case- and accent-insensitive). Searches the kept lists: no API call while they are fresh.
    */
   async find(text: string, options: FindOptions = {}): Promise<Pack[]> {
     const needle = fold(String(text ?? ''));
-    const [games, categories, packs] = await Promise.all([this.games(), this.categories(), this.packs()]);
+    const [games, categories, packs] = await Promise.all([
+      this.games(),
+      this.#wholeCategories().then((kept) => kept ?? this.categories()),
+      this.#wholePacks().then((kept) => kept ?? this.packs()),
+    ]);
     const gameName = new Map<number, string>(games.map((g) => [g.id, g.name]));
     const categoryText = new Map<number, string>();
     for (const c of categories) {
       categoryText.set(c.id, `${c.name}\u0000${c.gameName ?? gameName.get(c.gameId) ?? ''}`);
     }
-    return packs.filter((p) => {
+    const found = packs.filter((p) => {
       if (options.type !== undefined && p.type !== options.type) return false;
       if (needle === '') return true;
       const hay = [p.name, p.categoryName ?? '', categoryText.get(p.categoryId) ?? ''].join('\u0000');
       return hay.split('\u0000').some((part) => fold(part).includes(needle));
     });
+    return found.map(ownCopy);
   }
 }
 
@@ -810,7 +875,12 @@ export class Shop2Topup {
       clock: options.clock ?? Date.now,
       sleep: options.sleep ?? defaultSleep,
     });
-    const core: Core = { http, webhookSecret: options.webhookSecret };
+    const catalogCache = positive('catalogCache', options.catalogCache, 300, true);
+    const core: Core = {
+      http,
+      webhookSecret: options.webhookSecret,
+      catalogCache: catalogCache > 0 ? new CatalogCache(catalogCache * 1000, http.clock) : undefined,
+    };
 
     this.keyId = apiKey.slice(0, apiKey.indexOf('.'));
     this.baseUrl = baseUrl;

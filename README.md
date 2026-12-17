@@ -45,7 +45,7 @@ Gift cards (`pack.type === 'voucher'`) need no player: skip `players.check` and 
 
 **Codes.** When an order is `completed`, all its codes are in `order.codes`. On `partial`, gift cards from stock have their delivered codes in `order.codes`; packs delivered per unit (top-ups, and some gift-card packs) have them in each unit's `codes` (`order.units[i].codes`). Collect from both; do not decide from the pack type.
 
-`catalog.find('free fire', { type: 'topup' })` searches games, categories and packs at once (case- and accent-insensitive).
+`catalog.find('free fire', { type: 'topup' })` searches games, categories and packs at once (case- and accent-insensitive). The lists are loaded once and kept 5 minutes, so searches and category pages cost no API call: make one client and reuse it.
 
 ## Words
 
@@ -183,6 +183,7 @@ new Shop2Topup({
   timeout: 30,         // seconds per HTTP attempt
   maxRetries: 2,       // extra attempts after the first
   maxRetryWait: 30,    // longest server retry_after (seconds) the SDK sleeps through itself
+  catalogCache: 300,   // seconds games / categories / packs / find reuse a loaded list; 0 = always ask the API
   webhookSecret,       // for s2t.webhooks.verify
   userAgent,           // appended to the SDK's User-Agent
   fetch, clock, sleep, // injectable for tests

@@ -29,6 +29,12 @@ export interface Category {
   imageUrl: string | null;
   gameId: number;
   gameName: string | null;
+  /**
+   * Who can order from this category (countries, account or edition, sign-in needs), in plain English;
+   * null when none is written. Always set by the SDK; optional in the type so a 1.0-shaped object you build
+   * yourself (a test fixture) still type-checks.
+   */
+  regionNote?: string | null;
   raw: Raw;
 }
 
@@ -45,7 +51,7 @@ export interface Pack {
   categoryId: number;
   categoryName: string | null;
   type: PackType;
-  /** Whether it can be ordered right now (refreshed about once a minute; not a reservation). */
+  /** Whether it can be ordered right now (in a list: up to 5 minutes old; not a reservation). */
   inStock: boolean;
   /**
    * Your unit price from the list, formatted to six decimals. null when prices are locked.
@@ -234,6 +240,7 @@ export function toCategory(raw: Raw): Category {
     imageUrl: str(raw['image_url']),
     gameId: num(raw['big_category_id']),
     gameName: str(raw['big_category_name']),
+    regionNote: str(raw['region_note']),
     raw,
   };
 }
